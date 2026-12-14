@@ -2,6 +2,7 @@ import argparse
 import os
 import sys
 import cv2
+
 from filters import ImageFilter
 
 def cli_argument_parser():
@@ -12,10 +13,12 @@ def cli_argument_parser():
     
     parser.add_argument("--width", type=int, help="Ширина для фильтра resize")
     parser.add_argument("--height", type=int, help="Высота для фильтра resize")
-    parser.add_argument("--alpha", type=float, default=0.6, help="Доля исходного изображения для fade (0..1)")
+    parser.add_argument("--alpha", type=float, default=0.6, help="Коэффициент прозрачности для fade (0..1)")
     parser.add_argument("--radius", type=float, default=0.85, help="Радиус овальной маски для matte")
+    parser.add_argument("--feather", type=float, default=0.3, help="Мягкость края овальной маски для matte (0.01..1)")
     parser.add_argument("--noise-ratio", type=float, default=0.02, dest="noise_ratio", help="Доля шумовых пикселей для фильтра scratches")
-    parser.add_argument("--num-lines", type=int, default=20, dest="num_lines", help="Количество царапин для фильтра scratches")
+    parser.add_argument("--num-lines", type=int, default=15, dest="num_lines", help="Количество царапин для фильтра scratches")
+    parser.add_argument("--glow-radius", type=int, default=12, dest="glow_radius", help="Радиус гауссова размытия свечения для neon")
     return parser.parse_args()
 
 
@@ -24,7 +27,7 @@ def read_image(image_path):
         raise FileNotFoundError(f"Файл не найден: {image_path}")
     image = cv2.imread(image_path)
     if image is None:
-        raise ValueError(f"Ошибка чтения файла: {image_path}")
+        raise ValueError(f"Ошибка чтении файла: {image_path}")
     return image
 
 
@@ -39,14 +42,15 @@ def main():
             "height": args.height,
             "alpha": args.alpha,
             "radius": args.radius,
+            "feather": args.feather,
             "noise_ratio": args.noise_ratio,
-            "num_lines": args.num_lines
+            "num_lines": args.num_lines,
+            "glow_radius": args.glow_radius
         }
         
         filter_obj = ImageFilter.get_filter(args.filter, **kwargs)
         result_image = filter_obj.apply_filter(image)
 
-        # сохраняем новое изображение
         output_dir = os.path.dirname(args.output)
         if output_dir and not os.path.exists(output_dir):
             os.makedirs(output_dir, exist_ok=True)

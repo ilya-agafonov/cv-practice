@@ -13,17 +13,34 @@ def _to_bgr(image):
     return image
 
 
-# Свёртка 3x3, сдвигаем изображение и умножаем на элементы ядра
+# Свёртка, сдвигаем изображение и умножаем на элементы ядра
 def _convolve2d(channel, kernel):
-    h, w = channel.shape
-    padded = np.pad(channel, 1, mode="edge")
+    h = channel.shape[0]
+    w = channel.shape[1]
+    kh, kw = kernel.shape
+    py, px = kh // 2, kw // 2
+    padded = np.pad(channel, ((py, py), (px, px)), mode="edge")
     out = np.zeros((h, w), dtype=np.float32)
 
-    for i in range(kernel.shape[0]):
-        for j in range(kernel.shape[1]):
+    for i in range(kh):
+        for j in range(kw):
             out += padded[i:i + h, j:j + w] * kernel[i, j]
 
     return out
+
+
+# Гауссово ядро размера (2*radius+1)x(2*radius+1)
+def _gaussian_kernel(radius, sigma):
+    size = 2 * radius + 1
+    axis = np.arange(-radius, radius + 1, dtype=np.float32)
+    yy, xx = np.meshgrid(axis, axis, indexing="ij")
+    kernel = np.exp(-(xx ** 2 + yy ** 2) / (2.0 * sigma ** 2))
+    return kernel / kernel.sum()
+
+
+# Размытие изображения гауссовым ядром
+def _gaussian_blur(channel, radius, sigma):
+    return _convolve2d(channel, _gaussian_kernel(radius, sigma))
 
 
 # Виньетка
@@ -65,13 +82,15 @@ class ImageFilter(ABC):
             return FilmFilter()
         elif filter_type == "matte":
             radius = float(kwargs.get("radius", 0.85))
-            return MatteFilter(radius=radius)
+            feather = float(kwargs.get("feather", 0.3))
+            return MatteFilter(radius=radius, feather=feather)
         elif filter_type == "scratches":
             noise_ratio = float(kwargs.get("noise_ratio", 0.02))
-            num_lines = int(kwargs.get("num_lines", 20))
+            num_lines = int(kwargs.get("num_lines", 15))
             return ScratchesNoiseFilter(noise_ratio, num_lines)
         elif filter_type == "neon":
-            return NeonFilter()
+            glow_radius = int(kwargs.get("glow_radius", 12))
+            return NeonFilter(glow_radius=glow_radius)
         else:
             raise ValueError(f"Неизвестный тип фильтра: '{filter_type}'")
 
@@ -110,7 +129,7 @@ class BGR2GrayScale(ImageFilter):
 
 # Антиквариат: сепия + виньетка
 class AntiqueFilter(ImageFilter):
-    def __init__(self, vignette: float = 0.75, center_gain: float = 0.3):
+    def __init__(self, vignette: float = 0.75, center_gain: float = 0.5):
         self.vignette = float(np.clip(vignette, 0.0, 0.9))
         self.center_gain = float(np.clip(center_gain, 0.0, 0.5))
 
@@ -143,7 +162,7 @@ class FadeFilter(ImageFilter):
 
 # ИК-плёнка V = 2G - R - B, IR = 128 + k*V
 class FilmFilter(ImageFilter):
-    def __init__(self, gain: float = 2.5):
+    def __init__(self, gain: float = 4.0):
         self.gain = float(gain)
 
     def apply_filter(self, image):
@@ -186,9 +205,8 @@ class MatteFilter(ImageFilter):
         result = image.astype(np.float32) * (1.0 - mask) + 255.0 * mask
         return np.clip(result, 0, 255).astype(np.uint8)
 
-# Царапины и шум
 class ScratchesNoiseFilter(ImageFilter):
-    def __init__(self, noise_ratio: float = 0.02, num_lines: int = 20):
+    def __init__(self, noise_ratio: float = 0.02, num_lines: int = 15):
         self.noise_ratio = float(noise_ratio)
         self.num_lines = int(num_lines)
 
@@ -201,69 +219,107 @@ class ScratchesNoiseFilter(ImageFilter):
         if num_noise > 0:
             ys = np.random.randint(0, h, num_noise)
             xs = np.random.randint(0, w, num_noise)
-            tone = np.random.randint(100, 236, num_noise).astype(np.float32)
+            tone = np.random.randint(120, 226, num_noise).astype(np.float32)
             if res.ndim == 3:
                 tone = tone[:, None]
             res[ys, xs] = res[ys, xs] * 0.5 + tone * 0.5
 
-        max_len = max(1, int(min(h, w) * 0.6))
+        scratch_layer = np.zeros_like(res)
+        scratch_mask = np.zeros((h, w), dtype=np.float32)
+
+        min_len = max(6, int(min(h, w) * 0.05))
+        max_len = max(min_len + 1, int(min(h, w) * 0.12))
+
         for _ in range(max(0, self.num_lines)):
             x0 = np.random.randint(0, w)
             y0 = np.random.randint(0, h)
-            length = np.random.randint(max(8, max_len // 3), max(9, max_len))
+            length = np.random.randint(min_len, max_len)
 
-            angle = np.random.uniform(0.0, np.pi)
+            angle = np.random.uniform(0.0, 2.0 * np.pi)
             dx, dy = np.cos(angle), np.sin(angle)
 
             # Перпендикуляр
             px, py = -dy, dx
-            bend = np.random.uniform(-0.12, 0.12) * length
+            bend = np.random.uniform(-0.08, 0.08) * length
 
             t = np.linspace(0.0, 1.0, length)
             wobble = bend * np.sin(np.pi * t)
-            xs = np.clip((x0 + dx * length * t + px * wobble).astype(np.int32), 0, w - 1)
-            ys = np.clip((y0 + dy * length * t + py * wobble).astype(np.int32), 0, h - 1)
-            # Прерывистость
-            keep = np.random.rand(length) > 0.2
-            xs, ys = xs[keep], ys[keep]
-            if xs.size == 0:
-                continue
+            base_x = x0 + dx * length * t + px * wobble
+            base_y = y0 + dy * length * t + py * wobble
 
-            # Полупрозрачное смешивание I' = (1-a)*I + a*tone
-            tone = np.float32(np.random.randint(160, 231))
-            alpha = np.float32(np.random.uniform(0.3, 0.6))
-            res[ys, xs] = res[ys, xs] * (1.0 - alpha) + tone * alpha
+            # Прерывистость
+            keep = np.random.rand(length) > 0.25
+            tone = np.float32(np.random.randint(170, 221))
+
+            # Толщина: сдвигаем линию по перпендикуляру на -2..2 пикселя
+            for offset in (-2, -1, 0, 1, 2):
+                xs = np.clip((base_x + px * offset).astype(np.int32), 0, w - 1)
+                ys = np.clip((base_y + py * offset).astype(np.int32), 0, h - 1)
+                xs, ys = xs[keep], ys[keep]
+                if xs.size == 0:
+                    continue
+                scratch_mask[ys, xs] = 1.0
+                scratch_layer[ys, xs] = tone
+
+        # Размываем гауссовым ядром 5x5
+        mask_blur = np.clip(_gaussian_blur(scratch_mask, 2, 1.5) * 2.0, 0.0, 1.0)
+        layer_blur = _gaussian_blur(
+            scratch_layer if res.ndim == 2 else scratch_layer[:, :, 0], 2, 1.5
+        ) * 2.0
+
+        alpha = 0.5
+        if res.ndim == 3:
+            res = res * (1.0 - alpha * mask_blur[:, :, None]) + alpha * layer_blur[:, :, None]
+        else:
+            res = res * (1.0 - alpha * mask_blur) + alpha * layer_blur
 
         return np.clip(res, 0, 255).astype(np.uint8)
 
 
 # Неон
 class NeonFilter(ImageFilter):
-    def __init__(self, gain: float = 3.0):
+    def __init__(self, glow_radius: int = 12, gain: float = 1.5, sigma: float = 4.0):
+        self.glow_radius = max(1, int(glow_radius))
         self.gain = float(gain)
+        self.sigma = float(sigma)
 
     def apply_filter(self, image):
         base = _to_bgr(image).astype(np.float32)
-        b, g, r = base[:, :, 0], base[:, :, 1], base[:, :, 2]
+        b = base[:, :, 0]
+        g = base[:, :, 1]
+        r = base[:, :, 2]
         gray = 0.114 * b + 0.587 * g + 0.299 * r
 
+        #размытие
+        gray = _gaussian_blur(gray, 2, 2.0)
+
+        # ядро собеля
         kernel_x = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=np.float32)
         kernel_y = np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], dtype=np.float32)
 
         gx = _convolve2d(gray, kernel_x)
         gy = _convolve2d(gray, kernel_y)
+        # |grad| = sqrt(Gx^2 + Gy^2)
         magnitude = np.sqrt(gx ** 2 + gy ** 2)
-        threshold = 80.0
-        strong = np.maximum(magnitude - threshold, 0.0)
-        max_val = max(float(np.max(strong)), 1e-6)
-        edges = strong / max_val
+        edges = np.clip(magnitude / 4.0, 0, 255) / 255.0
 
-        box = np.full((3, 3), 1.0 / 9.0, dtype=np.float32)
-        edges_glow = _convolve2d(edges, box)
-        glow_map = np.clip(edges + 0.75 * edges_glow, 0.0, 1.0)
+        # Убираем слабые перепады и оставляем контуры
+        edges = np.clip((edges - 0.10) / 0.90, 0.0, 1.0) ** 1.2
 
-        neon_bgr = np.array([1.0, 0.2, 0.8], dtype=np.float32)
-        glow = glow_map[:, :, None] * neon_bgr * 255.0
+        # Два прохода размытия ядром меньшего радиуса дают то же свечение,что и одно большое ядро, но считаются быстрее
+        r_step = max(1, self.glow_radius // 2)
+        sigma_step = self.sigma / np.sqrt(2.0)
+        glow_map = _gaussian_blur(edges, r_step, sigma_step)
+        glow_map = _gaussian_blur(glow_map, r_step, sigma_step)
+        glow_map = np.clip(glow_map * 3.0, 0.0, 1.0)
+        
 
-        result = base * 0.2 + glow
+        core_color = np.array([1.0, 0.6, 1.0], dtype=np.float32)
+        glow_color = np.array([1.0, 0.15, 0.9], dtype=np.float32)
+
+        core = edges[:, :, None] * core_color
+        glow = glow_map[:, :, None] * glow_color
+        neon = np.clip(core + glow, 0.0, 1.0) * (255.0 * self.gain)
+
+        result = base * 0.3 + neon
         return np.clip(result, 0, 255).astype(np.uint8)
