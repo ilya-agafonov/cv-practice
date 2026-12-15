@@ -278,10 +278,10 @@ class ScratchesNoiseFilter(ImageFilter):
 
 # Неон
 class NeonFilter(ImageFilter):
-    def __init__(self, glow_radius: int = 12, gain: float = 1.5, sigma: float = 4.0):
+    def __init__(self, glow_radius: int = 12, gain: float = 1.5, sigma: float = None):
         self.glow_radius = max(1, int(glow_radius))
         self.gain = float(gain)
-        self.sigma = float(sigma)
+        self.sigma = float(sigma) if sigma is not None else max(1.0, self.glow_radius / 3.0)
 
     def apply_filter(self, image):
         base = _to_bgr(image).astype(np.float32)
@@ -312,7 +312,6 @@ class NeonFilter(ImageFilter):
         glow_map = _gaussian_blur(edges, r_step, sigma_step)
         glow_map = _gaussian_blur(glow_map, r_step, sigma_step)
         glow_map = np.clip(glow_map * 3.0, 0.0, 1.0)
-        
 
         core_color = np.array([1.0, 0.6, 1.0], dtype=np.float32)
         glow_color = np.array([1.0, 0.15, 0.9], dtype=np.float32)
@@ -321,5 +320,5 @@ class NeonFilter(ImageFilter):
         glow = glow_map[:, :, None] * glow_color
         neon = np.clip(core + glow, 0.0, 1.0) * (255.0 * self.gain)
 
-        result = base * 0.3 + neon
+        result = base * 0.2 + neon
         return np.clip(result, 0, 255).astype(np.uint8)
