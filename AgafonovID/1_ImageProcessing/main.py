@@ -17,8 +17,9 @@ def cli_argument_parser():
     parser.add_argument("--radius", type=float, default=0.85, help="Радиус овальной маски для matte")
     parser.add_argument("--feather", type=float, default=0.3, help="Мягкость края овальной маски для matte (0.01..1)")
     parser.add_argument("--noise-ratio", type=float, default=0.02, dest="noise_ratio", help="Доля шумовых пикселей для фильтра scratches")
-    parser.add_argument("--num-lines", type=int, default=15, dest="num_lines", help="Количество царапин для фильтра scratches")
+    parser.add_argument("--num-lines", type=int, default=20, dest="num_lines", help="Количество царапин для фильтра scratches")
     parser.add_argument("--glow-radius", type=int, default=12, dest="glow_radius", help="Радиус гауссова размытия свечения для neon")
+    parser.add_argument("--glow", type=float, default=1.0, help="Сила свечения для neon")
     return parser.parse_args()
 
 
@@ -45,7 +46,8 @@ def main():
             "feather": args.feather,
             "noise_ratio": args.noise_ratio,
             "num_lines": args.num_lines,
-            "glow_radius": args.glow_radius
+            "glow_radius": args.glow_radius,
+            "glow": args.glow
         }
         
         filter_obj = ImageFilter.get_filter(args.filter, **kwargs)

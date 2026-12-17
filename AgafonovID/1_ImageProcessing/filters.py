@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 import numpy as np
 
 
-# Приводит серый/1-канальный/BGRA к BGR
+# серый, 1канальный, BGRA к BGR
 def _to_bgr(image):
     if image.ndim == 2:
         return np.stack([image, image, image], axis=-1)
@@ -13,7 +13,7 @@ def _to_bgr(image):
     return image
 
 
-# Свёртка, сдвигаем изображение и умножаем на элементы ядра
+# Свёртка
 def _convolve2d(channel, kernel):
     h = channel.shape[0]
     w = channel.shape[1]
@@ -28,8 +28,6 @@ def _convolve2d(channel, kernel):
 
     return out
 
-
-# Гауссово ядро размера (2*radius+1)x(2*radius+1)
 def _gaussian_kernel(radius, sigma):
     size = 2 * radius + 1
     axis = np.arange(-radius, radius + 1, dtype=np.float32)
@@ -38,7 +36,7 @@ def _gaussian_kernel(radius, sigma):
     return kernel / kernel.sum()
 
 
-# Размытие изображения гауссовым ядром
+# Размытие гауссовым ядром
 def _gaussian_blur(channel, radius, sigma):
     return _convolve2d(channel, _gaussian_kernel(radius, sigma))
 
@@ -86,11 +84,12 @@ class ImageFilter(ABC):
             return MatteFilter(radius=radius, feather=feather)
         elif filter_type == "scratches":
             noise_ratio = float(kwargs.get("noise_ratio", 0.02))
-            num_lines = int(kwargs.get("num_lines", 15))
+            num_lines = int(kwargs.get("num_lines", 20))
             return ScratchesNoiseFilter(noise_ratio, num_lines)
         elif filter_type == "neon":
             glow_radius = int(kwargs.get("glow_radius", 12))
-            return NeonFilter(glow_radius=glow_radius)
+            glow = float(kwargs.get("glow", 1.0))
+            return NeonFilter(glow_radius=glow_radius, glow=glow)
         else:
             raise ValueError(f"Неизвестный тип фильтра: '{filter_type}'")
 
@@ -127,7 +126,7 @@ class BGR2GrayScale(ImageFilter):
         return np.clip(gray, 0, 255).astype(np.uint8)
 
 
-# Антиквариат: сепия + виньетка
+# Антиквариат сепия + виньетка
 class AntiqueFilter(ImageFilter):
     def __init__(self, vignette: float = 0.75, center_gain: float = 0.5):
         self.vignette = float(np.clip(vignette, 0.0, 0.9))
@@ -160,7 +159,7 @@ class FadeFilter(ImageFilter):
         faded = img_float * self.alpha + (1.0 - self.alpha) * 255.0
         return np.clip(faded, 0, 255).astype(np.uint8)
 
-# ИК-плёнка V = 2G - R - B, IR = 128 + k*V
+# ИК-плёнка V = 2G-R-B, IR = 128 + k*V
 class FilmFilter(ImageFilter):
     def __init__(self, gain: float = 4.0):
         self.gain = float(gain)
@@ -205,14 +204,17 @@ class MatteFilter(ImageFilter):
         result = image.astype(np.float32) * (1.0 - mask) + 255.0 * mask
         return np.clip(result, 0, 255).astype(np.uint8)
 
+# Царапины и шум
 class ScratchesNoiseFilter(ImageFilter):
-    def __init__(self, noise_ratio: float = 0.02, num_lines: int = 15):
+    def __init__(self, noise_ratio: float = 0.02, num_lines: int = 20):
         self.noise_ratio = float(noise_ratio)
         self.num_lines = int(num_lines)
 
     def apply_filter(self, image):
         res = image.astype(np.float32)
         h, w = res.shape[:2]
+
+        #N = noise_ratio * H * W пикселей
         num_noise = int(self.noise_ratio * h * w)
         if num_noise > 0:
             ys = np.random.randint(0, h, num_noise)
@@ -222,70 +224,68 @@ class ScratchesNoiseFilter(ImageFilter):
                 tone = tone[:, None]
             res[ys, xs] = res[ys, xs] * 0.5 + tone * 0.5
 
-        # царапины рисуем в маску
-        mask = np.zeros((h, w), dtype=np.float32)
-        min_len = max(6, int(min(h, w) * 0.05))
-        max_len = max(min_len + 1, int(min(h, w) * 0.12))
+        min_len = max(8, int(min(h, w) * 0.03))
+        max_len = max(min_len + 2, int(min(h, w) * 0.08))
+        step = 2.0 * np.pi / max(1, self.num_lines)
 
-        for _ in range(max(0, self.num_lines)):
+        for i in range(max(0, self.num_lines)):
             x0, y0 = np.random.randint(0, w), np.random.randint(0, h)
             length = np.random.randint(min_len, max_len)
-            angle = np.random.uniform(0.0, 2.0 * np.pi)
+            angle = (i + np.random.uniform(0.0, 1.0)) * step
             dx, dy = np.cos(angle), np.sin(angle)
             px, py = -dy, dx
 
             t = np.linspace(0.0, 1.0, length)
-            wobble = np.random.uniform(-0.08, 0.08) * length * np.sin(np.pi * t)
-            bx = x0 + dx * length * t + px * wobble
-            by = y0 + dy * length * t + py * wobble
-            keep = np.random.rand(length) > 0.25
+            bend = np.random.uniform(-0.08, 0.08) * length * np.sin(np.pi * t)
+            xs = np.clip((x0 + dx * length * t + px * bend).astype(np.int32), 0, w - 1)
+            ys = np.clip((y0 + dy * length * t + py * bend).astype(np.int32), 0, h - 1)
+            keep = np.random.rand(length) > 0.2   #прерывистость
 
-            for offset in range(-2, 3):
-                xs = np.clip((bx + px * offset).astype(np.int32), 0, w - 1)
-                ys = np.clip((by + py * offset).astype(np.int32), 0, h - 1)
-                mask[ys[keep], xs[keep]] = 1.0
+            # I' = (1 - alpha) * I + alpha * tone
+            alpha = np.float32(np.random.uniform(0.45, 0.85))
+            tone = np.float32(np.random.randint(210, 246))
+            res[ys[keep], xs[keep]] = res[ys[keep], xs[keep]] * (1.0 - alpha) + tone * alpha
 
-        #размытие
-        mask = _gaussian_blur(mask, 2, 1.5)
-        if res.ndim == 3:
-            mask = mask[:, :, None]
-
-        alpha, tone = 0.85, 225.0
-        res = res * (1.0 - alpha * mask) + tone * alpha * mask
         return np.clip(res, 0, 255).astype(np.uint8)
 
 
-# Неон
+# неон
 class NeonFilter(ImageFilter):
-    def __init__(self, glow_radius: int = 12, gain: float = 1.5):
+    def __init__(self, glow_radius: int = 12, glow: float = 1.0):
         self.glow_radius = max(1, int(glow_radius))
         self.sigma = max(1.0, self.glow_radius / 3.0)
-        self.gain = float(gain)
+        self.glow = float(glow)
 
     def apply_filter(self, image):
-        base = _to_bgr(image).astype(np.float32)
+        base = _to_bgr(image).astype(np.float32) / 255.0
         b = base[:, :, 0]
         g = base[:, :, 1]
         r = base[:, :, 2]
-        gray = 0.114 * b + 0.587 * g + 0.299 * r
-        gray = _gaussian_blur(gray, 2, 2.0)
 
-        # ядра Собеля
+        # ядро Собеля
         kernel_x = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=np.float32)
         kernel_y = np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], dtype=np.float32)
 
-        gx = _convolve2d(gray, kernel_x)
-        gy = _convolve2d(gray, kernel_y)
-        # |grad| = sqrt(Gx^2 + Gy^2)
-        magnitude = np.sqrt(gx ** 2 + gy ** 2)
+        #grad по каждому каналу
+        mag_b = np.sqrt(_convolve2d(b, kernel_x) ** 2 + _convolve2d(b, kernel_y) ** 2)
+        mag_g = np.sqrt(_convolve2d(g, kernel_x) ** 2 + _convolve2d(g, kernel_y) ** 2)
+        mag_r = np.sqrt(_convolve2d(r, kernel_x) ** 2 + _convolve2d(r, kernel_y) ** 2)
+        magnitude = np.maximum(np.maximum(mag_b, mag_g), mag_r)
 
-        edges = np.clip(magnitude / 1020.0, 0.0, 1.0)
-        edges = np.clip((edges - 0.10) / 0.90, 0.0, 1.0) ** 1.2
-        #свечение
-        glow = np.clip(_gaussian_blur(edges, self.glow_radius, self.sigma) * 3.0, 0.0, 1.0)
-        
-        purple = np.array([1.0, 0.15, 0.9], dtype=np.float32)
-        neon = (edges[:, :, None] + glow[:, :, None] * purple) * (255.0 * self.gain)
+        magnitude = magnitude / max(float(magnitude.max()), 1e-6)
+        edges = np.clip((magnitude - 0.15) / 0.85, 0.0, 1.0)
 
-        result = base * 0.2 + neon
-        return np.clip(result, 0, 255).astype(np.uint8)
+        # ореол размытое ядро, амплитуду к 1
+        halo = _gaussian_blur(edges, self.glow_radius, self.sigma)
+        halo = halo / max(float(halo.max()), 1e-6)
+
+        core_color = np.array([1.0, 0.55, 1.0], dtype=np.float32)
+        halo_color = np.array([1.0, 0.10, 0.90], dtype=np.float32)
+
+        #res = base*(1-a) + color*a
+        a_core = np.clip(edges, 0.0, 1.0)[:, :, None]
+        a_halo = np.clip(halo * self.glow, 0.0, 1.0)[:, :, None]
+        result = base * (1.0 - a_halo) + halo_color * a_halo
+        result = result * (1.0 - a_core) + core_color * a_core
+
+        return np.clip(result * 255.0, 0, 255).astype(np.uint8)
