@@ -3,7 +3,7 @@ import numpy as np
 
 
 # серый, 1канальный, BGRA к BGR
-def _to_bgr(image):
+def to_bgr(image):
     if image.ndim == 2:
         return np.stack([image, image, image], axis=-1)
     if image.shape[2] == 1:
@@ -14,7 +14,7 @@ def _to_bgr(image):
 
 
 # Свёртка
-def _convolve2d(channel, kernel):
+def convolve2d(channel, kernel):
     h = channel.shape[0]
     w = channel.shape[1]
     kh, kw = kernel.shape
@@ -28,21 +28,29 @@ def _convolve2d(channel, kernel):
 
     return out
 
-def _gaussian_kernel(radius, sigma):
-    size = 2 * radius + 1
+def gaussian_1d(radius, sigma):
     axis = np.arange(-radius, radius + 1, dtype=np.float32)
-    yy, xx = np.meshgrid(axis, axis, indexing="ij")
-    kernel = np.exp(-(xx ** 2 + yy ** 2) / (2.0 * sigma ** 2))
+    kernel = np.exp(-(axis ** 2) / (2.0 * sigma ** 2))
     return kernel / kernel.sum()
 
+def gaussian_blur(channel, radius, sigma):
+    h, w = channel.shape
+    kernel = gaussian_1d(radius, sigma)
 
-# Размытие гауссовым ядром
-def _gaussian_blur(channel, radius, sigma):
-    return _convolve2d(channel, _gaussian_kernel(radius, sigma))
+    padded = np.pad(channel, ((0, 0), (radius, radius)), mode="edge")
+    tmp = np.zeros((h, w), dtype=np.float32)
+    for i, k in enumerate(kernel):
+        tmp += padded[:, i:i + w] * k
+
+    padded = np.pad(tmp, ((radius, radius), (0, 0)), mode="edge")
+    out = np.zeros((h, w), dtype=np.float32)
+    for i, k in enumerate(kernel):
+        out += padded[i:i + h, :] * k
+    return out
 
 
 # Виньетка
-def _radial_factor(h: int, w: int, vignette: float, center_gain: float = 0.0):
+def vignette_mask(h: int, w: int, vignette: float, center_gain: float = 0.0):
     cy, cx = (h - 1) / 2.0, (w - 1) / 2.0
     y, x = np.ogrid[:h, :w]
 
@@ -118,7 +126,7 @@ class BGR2GrayScale(ImageFilter):
         if image.ndim == 2:
             return image.copy()
 
-        img = _to_bgr(image)
+        img = to_bgr(image)
         b = img[:, :, 0].astype(np.float32)
         g = img[:, :, 1].astype(np.float32)
         r = img[:, :, 2].astype(np.float32)
@@ -133,7 +141,7 @@ class AntiqueFilter(ImageFilter):
         self.center_gain = float(np.clip(center_gain, 0.0, 0.5))
 
     def apply_filter(self, image):
-        img = _to_bgr(image)
+        img = to_bgr(image)
         b = img[:, :, 0].astype(np.float32)
         g = img[:, :, 1].astype(np.float32)
         r = img[:, :, 2].astype(np.float32)
@@ -144,7 +152,7 @@ class AntiqueFilter(ImageFilter):
         result = np.stack([b_new, g_new, r_new], axis=-1)
 
         h, w = result.shape[:2]
-        factor = _radial_factor(h, w, self.vignette, self.center_gain)[:, :, None]
+        factor = vignette_mask(h, w, self.vignette, self.center_gain)[:, :, None]
         result = result * factor
 
         return np.clip(result, 0, 255).astype(np.uint8)
@@ -165,7 +173,7 @@ class FilmFilter(ImageFilter):
         self.gain = float(gain)
 
     def apply_filter(self, image):
-        img = _to_bgr(image)
+        img = to_bgr(image)
         b = img[:, :, 0].astype(np.float32)
         g = img[:, :, 1].astype(np.float32)
         r = img[:, :, 2].astype(np.float32)
@@ -257,7 +265,7 @@ class NeonFilter(ImageFilter):
         self.glow = float(glow)
 
     def apply_filter(self, image):
-        base = _to_bgr(image).astype(np.float32) / 255.0
+        base = to_bgr(image).astype(np.float32) / 255.0
         b = base[:, :, 0]
         g = base[:, :, 1]
         r = base[:, :, 2]
@@ -267,16 +275,25 @@ class NeonFilter(ImageFilter):
         kernel_y = np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], dtype=np.float32)
 
         #grad по каждому каналу
-        mag_b = np.sqrt(_convolve2d(b, kernel_x) ** 2 + _convolve2d(b, kernel_y) ** 2)
-        mag_g = np.sqrt(_convolve2d(g, kernel_x) ** 2 + _convolve2d(g, kernel_y) ** 2)
-        mag_r = np.sqrt(_convolve2d(r, kernel_x) ** 2 + _convolve2d(r, kernel_y) ** 2)
+        mag_b = np.sqrt(convolve2d(b, kernel_x) ** 2 + convolve2d(b, kernel_y) ** 2)
+        mag_g = np.sqrt(convolve2d(g, kernel_x) ** 2 + convolve2d(g, kernel_y) ** 2)
+        mag_r = np.sqrt(convolve2d(r, kernel_x) ** 2 + convolve2d(r, kernel_y) ** 2)
         magnitude = np.maximum(np.maximum(mag_b, mag_g), mag_r)
 
         magnitude = magnitude / max(float(magnitude.max()), 1e-6)
         edges = np.clip((magnitude - 0.15) / 0.85, 0.0, 1.0)
 
-        # ореол размытое ядро, амплитуду к 1
-        halo = _gaussian_blur(edges, self.glow_radius, self.sigma)
+        # ореол
+        halo = np.zeros_like(edges)
+        layers = (
+            (max(1, self.glow_radius // 2), max(1.0, self.sigma * 0.5), 0.45),
+            (self.glow_radius, self.sigma, 0.35),
+            (self.glow_radius * 2, self.sigma * 2.0, 0.20),
+        )
+        for radius, sigma, weight in layers:
+            layer = gaussian_blur(edges, radius, sigma)
+            layer = layer / max(float(layer.max()), 1e-6)
+            halo += weight * layer
         halo = halo / max(float(halo.max()), 1e-6)
 
         core_color = np.array([1.0, 0.55, 1.0], dtype=np.float32)
@@ -285,6 +302,8 @@ class NeonFilter(ImageFilter):
         #res = base*(1-a) + color*a
         a_core = np.clip(edges, 0.0, 1.0)[:, :, None]
         a_halo = np.clip(halo * self.glow, 0.0, 1.0)[:, :, None]
+
+        base = base * 0.65
         result = base * (1.0 - a_halo) + halo_color * a_halo
         result = result * (1.0 - a_core) + core_color * a_core
 
