@@ -274,16 +274,15 @@ class NeonFilter(ImageFilter):
         kernel_x = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=np.float32)
         kernel_y = np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], dtype=np.float32)
 
-        #grad по каждому каналу
+        #grad
         mag_b = np.sqrt(convolve2d(b, kernel_x) ** 2 + convolve2d(b, kernel_y) ** 2)
         mag_g = np.sqrt(convolve2d(g, kernel_x) ** 2 + convolve2d(g, kernel_y) ** 2)
         mag_r = np.sqrt(convolve2d(r, kernel_x) ** 2 + convolve2d(r, kernel_y) ** 2)
         magnitude = np.maximum(np.maximum(mag_b, mag_g), mag_r)
 
         magnitude = magnitude / max(float(magnitude.max()), 1e-6)
-        edges = np.clip((magnitude - 0.15) / 0.85, 0.0, 1.0)
+        edges = np.clip((magnitude - 0.08) / 0.92, 0.0, 1.0) **0.55
 
-        # ореол
         halo = np.zeros_like(edges)
         layers = (
             (max(1, self.glow_radius // 2), max(1.0, self.sigma * 0.5), 0.45),
@@ -299,12 +298,9 @@ class NeonFilter(ImageFilter):
         core_color = np.array([1.0, 0.55, 1.0], dtype=np.float32)
         halo_color = np.array([1.0, 0.10, 0.90], dtype=np.float32)
 
-        #res = base*(1-a) + color*a
-        a_core = np.clip(edges, 0.0, 1.0)[:, :, None]
-        a_halo = np.clip(halo * self.glow, 0.0, 1.0)[:, :, None]
-
         base = base * 0.65
-        result = base * (1.0 - a_halo) + halo_color * a_halo
-        result = result * (1.0 - a_core) + core_color * a_core
+        halo_light = halo[:, :, None] * self.glow * halo_color
+        core_light = edges[:, :, None] * core_color
+        result = base + halo_light+core_light
 
         return np.clip(result * 255.0, 0, 255).astype(np.uint8)
