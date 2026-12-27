@@ -1,0 +1,8 @@
+08:08:59 [INFO] Тренировочная выборка: 1333 изображений, 29 классов
+08:08:59 [INFO] Дескрипторы загружены из кэша: cache\resnet101_trainval_ExtDataset_NNSUDataset.joblib
+08:08:59 [INFO] Построение словаря (K-средних, K = 1000)
+08:11:14 [INFO] Словарь построен за 135.0 с
+08:11:14 [INFO] Вычисление BoW-гистограмм
+08:11:21 [INFO] Обучение классификатора: rf
+08:11:22 [INFO] Точность на тренировочной выборке: 1.0000
+08:11:23 [INFO] Модель сохранена: C:\Users\Reptilia\Desktop\cv-practice\LopatinAA\2_ImageClassification\models\resnet101_rf_k1000.pkl
