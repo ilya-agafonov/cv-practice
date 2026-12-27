@@ -17,7 +17,6 @@ def read_classnames(path):
 
 
 class Image:
-    """Исходный кадр и параметры его преобразования в координаты сети."""
 
     def __init__(self, frame):
         self.frame = frame
@@ -102,7 +101,6 @@ class YOLO(ModelWrapper):
         boxes = []
         scores = []
         for row in rows:
-            # убираем координаты, только оценки
             class_scores = row[4:]
             car_score = class_scores[self.car_id]
             if car_score <= self.conf:
@@ -114,13 +112,13 @@ class YOLO(ModelWrapper):
             if width <= 0 or height <= 0:
                 continue
 
-            # YOLO задаёт центр рамки, а для NMS нужен левый верхний угол
+            # YOLO задаёт центр, а для NMS нужен угол
             x = center_x - width / 2
             y = center_y - height / 2
             boxes.append((x, y, width, height))
             scores.append(float(car_score))
 
-        #NMS_IOU = 0.45
+        # NMS_IOU = 0.45
         keep = cv2.dnn.NMSBoxes(boxes, scores, self.conf, NMS_IOU)
         cars = []
         for i in keep:
