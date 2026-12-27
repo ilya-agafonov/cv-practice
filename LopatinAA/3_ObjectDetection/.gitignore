@@ -1,0 +1,7 @@
+venv/
+__pycache__/
+*.pyc
+models/*.onnx
+models/*.pt
+results/
+logs/

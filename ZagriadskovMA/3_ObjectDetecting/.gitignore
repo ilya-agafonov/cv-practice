@@ -1,0 +1,6 @@
+/dataset/*
+!/dataset/.gitkeep
+/models/*
+!/models/.gitkeep
+/.venv/
+/.venv-cuda/
