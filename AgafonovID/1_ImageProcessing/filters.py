@@ -298,7 +298,7 @@ class NeonFilter(ImageFilter):
         core_color = np.array([1.0, 0.55, 1.0], dtype=np.float32)
         halo_color = np.array([1.0, 0.10, 0.90], dtype=np.float32)
 
-        base = base * 0.65
+        base = base * 0.35
         halo_light = halo[:, :, None] * self.glow * halo_color
         core_light = edges[:, :, None] * core_color
         result = base + halo_light+core_light
