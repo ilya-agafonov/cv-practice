@@ -109,7 +109,8 @@ class ResizeFilter(ImageFilter):
         self.target_height = target_height
 
     def apply_filter(self, image):
-        orig_height, orig_width = image.shape[:2]
+        orig_height = image.shape[0]
+        orig_width = image.shape[1]
 
         row_indices = (np.arange(self.target_height) * (orig_height / self.target_height)).astype(int)
         col_indices = (np.arange(self.target_width) * (orig_width / self.target_width)).astype(int)
@@ -233,7 +234,7 @@ class ScratchesNoiseFilter(ImageFilter):
             res[ys, xs] = res[ys, xs] * 0.5 + tone * 0.5
 
         min_len = max(8, int(min(h, w) * 0.03))
-        max_len = max(min_len + 2, int(min(h, w) * 0.08))
+        max_len = max(min_len + 2, int(min(h, w) * 0.1))
         step = 2.0 * np.pi / max(1, self.num_lines)
 
         for i in range(max(0, self.num_lines)):
@@ -244,7 +245,11 @@ class ScratchesNoiseFilter(ImageFilter):
             px, py = -dy, dx
 
             t = np.linspace(0.0, 1.0, length)
-            bend = np.random.uniform(-0.08, 0.08) * length * np.sin(np.pi * t)
+            #bend = np.random.uniform(-0.08, 0.08) * length * np.sin(np.pi * t)
+            bend = (
+                np.random.uniform(-0.25, 0.25) * length * np.sin(np.pi * t) +
+                np.random.uniform(-0.08, 0.08) * length * np.sin(2 * np.pi * t)
+            )
             xs = np.clip((x0 + dx * length * t + px * bend).astype(np.int32), 0, w - 1)
             ys = np.clip((y0 + dy * length * t + py * bend).astype(np.int32), 0, h - 1)
             keep = np.random.rand(length) > 0.2   #прерывистость
