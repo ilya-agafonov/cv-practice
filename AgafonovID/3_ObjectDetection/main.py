@@ -20,7 +20,7 @@ DEFAULT_MODEL = "yolo11s"
 
 
 # Проверяет аргумент как число в интервале (0, 1].
-def probability(value: str) -> float:
+def probability(value: str):
     try:
         number = float(value)
     except ValueError as error:
@@ -31,7 +31,7 @@ def probability(value: str) -> float:
 
 
 # Проверяет аргумент как неотрицательное целое число.
-def non_negative_int(value: str) -> int:
+def non_negative_int(value: str):
     try:
         number = int(value)
     except ValueError as error:
@@ -42,7 +42,7 @@ def non_negative_int(value: str) -> int:
 
 
 # Проверяет аргумент как положительное целое число.
-def positive_int(value: str) -> int:
+def positive_int(value: str):
     try:
         number = int(value)
     except ValueError as error:
@@ -52,7 +52,7 @@ def positive_int(value: str) -> int:
     return number
 
 
-def cli_argument_parser(argv: list[str] | None = None) -> argparse.Namespace:
+def cli_argument_parser(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
         description="Детектирование автомобилей (CAR) на изображениях и видео с помощью OpenCV DNN."
     )
@@ -165,14 +165,14 @@ def cli_argument_parser(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 # Определяет путь сохранения изображения: файл или директория с исходным именем.
-def _resolve_image_output(output: Path, input_path: Path) -> Path:
+def _resolve_image_output(output: Path, input_path: Path):
     if (output.exists() and output.is_dir()) or output.suffix.lower() not in IMAGE_EXTENSIONS:
         return output / input_path.name
     return output
 
 
 # Печатает найденные рамки CAR с уверенностью и координатами.
-def _print_detections(frame_id: int | str, detections: list[Detection]) -> None:
+def _print_detections(frame_id: int | str, detections: list[Detection]):
     title = f"Кадр {frame_id:06d}" if isinstance(frame_id, int) else str(frame_id)
     print(f"{title}: найдено CAR — {len(detections)}")
     for detection in detections:
@@ -184,7 +184,7 @@ def _print_detections(frame_id: int | str, detections: list[Detection]) -> None:
 
 
 # Обрабатывает видео или директорию кадров в тестовом либо валидационном режиме.
-def _process_video_or_validation(args: argparse.Namespace, model) -> None:
+def _process_video_or_validation(args: argparse.Namespace, model):
     truth = load_ground_truth(args.annotations) if args.mode == "validate" else None
     reader = FrameReader.create(args.input, start=args.start, max_frames=args.max_frames)
     writer = FrameWriter.create(args.output, fps=reader.fps) if args.output is not None else None
@@ -192,7 +192,7 @@ def _process_video_or_validation(args: argparse.Namespace, model) -> None:
     processed = 0
 
     # Дописывает накопленную пачку кадров в writer
-    def flush_pending() -> None:
+    def flush_pending():
         nonlocal pending
         if writer is not None and pending:
             batch = pending
@@ -251,7 +251,7 @@ def _process_video_or_validation(args: argparse.Namespace, model) -> None:
 
 
 # Загружает модель и запускает выбранный режим работы.
-def run(args: argparse.Namespace) -> None:
+def run(args: argparse.Namespace):
     class_names = read_classnames(args.classes)
     model = MODELS[args.model](
         args.weights,
@@ -276,7 +276,7 @@ def run(args: argparse.Namespace) -> None:
 
 
 # Точка входа: разбор аргументов, логирование и обработка ошибок.
-def main() -> int:
+def main():
     args = cli_argument_parser()
     logging.basicConfig(
         level=logging.INFO,

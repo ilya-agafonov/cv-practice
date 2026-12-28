@@ -14,7 +14,7 @@ from models import ModelWrapper
 def image_inference_pipeline(
     image_path: str | Path,
     model: ModelWrapper,
-) -> tuple[np.ndarray, list[Detection]]:
+):
     frame = read_image(image_path)
     detections = model.detect(frame)
     return frame, detections
@@ -25,7 +25,7 @@ def video_inference_pipeline(
     reader: FrameReader,
     model: ModelWrapper,
     batch_size: int = 8,
-) -> Iterator[tuple[int, np.ndarray, list[Detection]]]:
+):
     for batch in reader.batches(batch_size):
         for frame_id, frame in batch:
             detections = model.detect(frame)

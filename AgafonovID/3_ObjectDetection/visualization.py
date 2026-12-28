@@ -12,7 +12,7 @@ def draw_rectangles(
     detections: list[Detection],
     color: tuple[int, int, int] = (0, 255, 0),
     thickness: int = 2,
-) -> np.ndarray:
+):
     result = image.copy()
     height, width = result.shape[:2]
     font = cv2.FONT_HERSHEY_SIMPLEX

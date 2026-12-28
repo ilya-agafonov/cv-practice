@@ -10,7 +10,7 @@ from image_utils import Detection, Image
 
 
 # Переводит рамки из формата (cx, cy, w, h) в (x1, y1, x2, y2)
-def _cxcywh_to_xyxy(boxes: np.ndarray) -> np.ndarray:
+def _cxcywh_to_xyxy(boxes: np.ndarray):
     return np.column_stack(
         (
             boxes[:, 0] - boxes[:, 2] / 2.0,
@@ -59,20 +59,20 @@ class ModelWrapper(ABC):
 
     # Готовит вход модели и возвращает Image с геометрией преобразования.
     @abstractmethod
-    def set_input(self, frame: np.ndarray) -> Image:
+    def set_input(self, frame: np.ndarray):
         raise NotImplementedError
 
     # Выполняет прямой проход сети.
-    def inference(self) -> np.ndarray:
+    def inference(self):
         return self.net.forward()
 
     # Декодирует выход сети в рамки [x1, y1, x2, y2] и оценки класса car.
     @abstractmethod
-    def decode(self, output: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def decode(self, output: np.ndarray):
         raise NotImplementedError
 
     # Восстанавливает координаты в исходном кадре и применяет NMS.
-    def process_output(self, output: np.ndarray, image: Image) -> list[Detection]:
+    def process_output(self, output: np.ndarray, image: Image):
         boxes, scores = self.decode(output)
         boxes = np.asarray(boxes, dtype=np.float32).reshape(-1, 4)
         scores = np.asarray(scores, dtype=np.float32).reshape(-1)
@@ -107,7 +107,7 @@ class ModelWrapper(ABC):
         return detections
 
     # Полный проход: препроцессинг, инференс и постпроцессинг.
-    def detect(self, frame: np.ndarray) -> list[Detection]:
+    def detect(self, frame: np.ndarray):
         image = self.set_input(frame)
         output = self.inference()
         return self.process_output(output, image)
@@ -117,12 +117,12 @@ class ModelWrapper(ABC):
 class YOLOv5(ModelWrapper):
     input_size = 640
 
-    def set_input(self, frame: np.ndarray) -> Image:
+    def set_input(self, frame: np.ndarray):
         image = Image(frame, self.input_size, centered=True, fill=114)
         self.net.setInput(image.blob(rgb=True, scale=1.0 / 255.0))
         return image
 
-    def decode(self, output: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def decode(self, output: np.ndarray):
         if output.ndim != 3 or output.shape[0] != 1 or output.shape[2] != 5 + self.class_count:
             raise ValueError(
                 f"Ожидался выход YOLOv5 [1, N, {5 + self.class_count}], получено {output.shape}"
@@ -141,12 +141,12 @@ class YOLOX(ModelWrapper):
     input_size = 416
     strides = (8, 16, 32)
 
-    def set_input(self, frame: np.ndarray) -> Image:
+    def set_input(self, frame: np.ndarray):
         image = Image(frame, self.input_size, centered=False, fill=114)
         self.net.setInput(image.blob(rgb=False, scale=1.0))
         return image
 
-    def decode(self, output: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def decode(self, output: np.ndarray):
         if output.ndim != 3 or output.shape[0] != 1 or output.shape[2] != 5 + self.class_count:
             raise ValueError(
                 f"Ожидался выход YOLOX [1, N, {5 + self.class_count}], получено {output.shape}"
@@ -194,12 +194,12 @@ class YOLOX(ModelWrapper):
 class YOLO11(ModelWrapper):
     input_size = 640
 
-    def set_input(self, frame: np.ndarray) -> Image:
+    def set_input(self, frame: np.ndarray):
         image = Image(frame, self.input_size, centered=True, fill=114)
         self.net.setInput(image.blob(rgb=True, scale=1.0 / 255.0))
         return image
 
-    def decode(self, output: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def decode(self, output: np.ndarray):
         if output.ndim != 3 or output.shape[0] != 1 or output.shape[1] != 4 + self.class_count:
             raise ValueError(
                 f"Ожидался выход YOLO11 [1, {4 + self.class_count}, N], получено {output.shape}"

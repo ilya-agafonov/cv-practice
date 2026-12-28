@@ -19,7 +19,7 @@ class FrameReader(ABC):
 
     # Создает подходящий reader по типу входного пути.
     @staticmethod
-    def create(path: str | Path, start: int = 0, max_frames: int | None = None) -> "FrameReader":
+    def create(path: str | Path, start: int = 0, max_frames: int | None = None):
         path = Path(path)
         if not path.exists():
             raise FileNotFoundError(f"Входной путь не найден: {path}")
@@ -36,11 +36,11 @@ class FrameReader(ABC):
         )
 
     @abstractmethod
-    def __iter__(self) -> Iterator[tuple[int, np.ndarray]]:
+    def __iter__(self):
         raise NotImplementedError
 
     # Группирует кадры в небольшие пачки для чтения и записи.
-    def batches(self, batch_size: int) -> Iterator[list[tuple[int, np.ndarray]]]:
+    def batches(self, batch_size: int):
         if batch_size < 1:
             raise ValueError("Размер пачки должен быть положительным")
         batch: list[tuple[int, np.ndarray]] = []
@@ -52,7 +52,7 @@ class FrameReader(ABC):
         if batch:
             yield batch
 
-    def release(self) -> None:
+    def release(self):
         pass
 
 
@@ -80,7 +80,7 @@ class DirectoryFrameReader(FrameReader):
             raise ValueError(f"После применения --start/--max-frames не осталось кадров в {path}")
         self.items = items
 
-    def __iter__(self) -> Iterator[tuple[int, np.ndarray]]:
+    def __iter__(self):
         for frame_id, path in self.items:
             yield frame_id, read_image(path)
 
@@ -100,7 +100,7 @@ class VideoFrameReader(FrameReader):
             self.capture.set(cv2.CAP_PROP_POS_FRAMES, self.start)
         self._released = False
 
-    def __iter__(self) -> Iterator[tuple[int, np.ndarray]]:
+    def __iter__(self):
         frame_id = self.start
         produced = 0
         while True:
@@ -113,7 +113,7 @@ class VideoFrameReader(FrameReader):
             frame_id += 1
             produced += 1
 
-    def release(self) -> None:
+    def release(self):
         if not self._released:
             self.capture.release()
             self._released = True
@@ -123,7 +123,7 @@ class VideoFrameReader(FrameReader):
 class FrameWriter(ABC):
     # Создает подходящий writer по расширению выходного пути.
     @staticmethod
-    def create(path: str | Path, fps: float = 25.0) -> "FrameWriter":
+    def create(path: str | Path, fps: float = 25.0):
         path = Path(path)
         if path.exists() and path.is_dir():
             return DirectoryFrameWriter(path)
@@ -132,19 +132,19 @@ class FrameWriter(ABC):
         return DirectoryFrameWriter(path)
 
     @abstractmethod
-    def write_frame(self, frame_id: int, frame: np.ndarray) -> None:
+    def write_frame(self, frame_id: int, frame: np.ndarray):
         raise NotImplementedError
 
     # Пакетная запись кадров.
-    def write_batch(self, batch: Iterable[tuple[int, np.ndarray]]) -> None:
+    def write_batch(self, batch: Iterable[tuple[int, np.ndarray]]):
         for frame_id, frame in batch:
             self.write_frame(frame_id, frame)
 
     # Запись произвольной последовательности кадров.
-    def write_all(self, frames: Iterable[tuple[int, np.ndarray]]) -> None:
+    def write_all(self, frames: Iterable[tuple[int, np.ndarray]]):
         self.write_batch(frames)
 
-    def release(self) -> None:
+    def release(self):
         pass
 
 
@@ -156,7 +156,7 @@ class DirectoryFrameWriter(FrameWriter):
             raise ValueError(f"Для сохранения кадров ожидается директория: {self.directory}")
         self.directory.mkdir(parents=True, exist_ok=True)
 
-    def write_frame(self, frame_id: int, frame: np.ndarray) -> None:
+    def write_frame(self, frame_id: int, frame: np.ndarray):
         save_image(self.directory / f"{int(frame_id):06d}.jpg", frame)
 
 
@@ -169,7 +169,7 @@ class VideoFrameWriter(FrameWriter):
         self.writer: cv2.VideoWriter | None = None
         self.frame_size: tuple[int, int] | None = None
 
-    def write_frame(self, frame_id: int, frame: np.ndarray) -> None:
+    def write_frame(self, frame_id: int, frame: np.ndarray):
         height, width = frame.shape[:2]
         if self.writer is None:
             codec = "XVID" if self.path.suffix.lower() == ".avi" else "mp4v"
@@ -184,7 +184,7 @@ class VideoFrameWriter(FrameWriter):
             )
         self.writer.write(frame)
 
-    def release(self) -> None:
+    def release(self):
         if self.writer is not None:
             self.writer.release()
             self.writer = None

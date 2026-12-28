@@ -15,7 +15,7 @@ class Detection:
 
 
 # Читает BGR изображение
-def read_image(path: str | Path) -> np.ndarray:
+def read_image(path: str | Path):
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(f"Файл изображения не найден: {path}")
@@ -27,7 +27,7 @@ def read_image(path: str | Path) -> np.ndarray:
         raise ValueError(f"Не удалось декодировать изображение: {path}")
     return image
 
-def save_image(path: str | Path, image: np.ndarray) -> None:
+def save_image(path: str | Path, image: np.ndarray):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     suffix = path.suffix.lower() or ".jpg"
@@ -40,7 +40,7 @@ def save_image(path: str | Path, image: np.ndarray) -> None:
 
 
 # Читает имена классов из файла, по одному на строку
-def read_classnames(path: str | Path) -> list[str]:
+def read_classnames(path: str | Path):
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(f"Файл с именами классов не найден: {path}")
@@ -81,11 +81,11 @@ class Image:
         self.pixels[self.top:self.top + resized_height, self.left:self.left + resized_width] = resized
 
     # Формирует четырехмерный тензор float32 [1, 3, size, size] для cv2.dnn
-    def blob(self, *, rgb: bool = False, scale: float = 1.0) -> np.ndarray:
+    def blob(self, *, rgb: bool = False, scale: float = 1.0):
         return cv2.dnn.blobFromImage(self.pixels, scalefactor=scale, swapRB=rgb)
 
     # Переводит рамки [x1, y1, x2, y2] из входа модели в пиксели исходного кадра
-    def restore(self, boxes: np.ndarray) -> np.ndarray:
+    def restore(self, boxes: np.ndarray):
         result = np.asarray(boxes, dtype=np.float32).reshape(-1, 4).copy()
         if result.size == 0:
             return result.reshape(0, 4)

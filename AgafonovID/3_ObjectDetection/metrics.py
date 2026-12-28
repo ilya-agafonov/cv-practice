@@ -11,7 +11,7 @@ Box = tuple[float, float, float, float]
 
 
 # Читает разметку MOV03478 и оставляет только car
-def load_ground_truth(path: str | Path, target: str = "CAR") -> dict[int, list[Box]]:
+def load_ground_truth(path: str | Path, target: str = "CAR"):
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(f"Файл разметки не найден: {path}")
@@ -43,7 +43,7 @@ def load_ground_truth(path: str | Path, target: str = "CAR") -> dict[int, list[B
 
 
 # Считает IoU одной рамки со всеми GT-рамками кадра.
-def _calculate_iou(box: np.ndarray, targets: np.ndarray) -> np.ndarray:
+def _calculate_iou(box: np.ndarray, targets: np.ndarray):
     if len(targets) == 0:
         return np.zeros(0, dtype=np.float32)
     left_top = np.maximum(box[:2], targets[:, :2])
@@ -62,7 +62,7 @@ def calculate_frame_stats(
     predictions: Iterable[Detection],
     ground_truth: Iterable[Box],
     iou_threshold: float = 0.5,
-) -> tuple[int, int, int]:
+):
     if not 0.0 < iou_threshold <= 1.0:
         raise ValueError("Порог IoU должен быть в интервале (0, 1]")
 
@@ -87,7 +87,7 @@ def evaluate_dataset(
     results: Iterable[tuple[int, list[Detection]]],
     ground_truth: Mapping[int, list[Box]],
     iou_threshold: float = 0.5,
-) -> dict[str, int]:
+):
     total_tp = total_fp = total_fn = frames = 0
     for frame_id, predictions in results:
         tp, fp, fn = calculate_frame_stats(
@@ -101,7 +101,7 @@ def evaluate_dataset(
 
 
 # Вычисляет TPR (полноту) и FDR (долю ложных обнаружений).
-def calculate_metrics(stats: Mapping[str, int]) -> tuple[float, float]:
+def calculate_metrics(stats: Mapping[str, int]):
     tp = int(stats["tp"])
     fp = int(stats["fp"])
     fn = int(stats["fn"])
