@@ -76,7 +76,7 @@ python main.py video --input "car_detection_dataset\imgs_MOV03478" --model yolov
 # видео - папка с изображениями
 python main.py video --input "results\dataset.avi" --model yolov5s --output "results\video_frames"
 
-# видео - папка с изображениями
+# видео - видео
 python main.py video --input "results\dataset.avi" --model yolov5s --output "results\traffic.avi"
 
 # только вывод в консоль, без сохранения
