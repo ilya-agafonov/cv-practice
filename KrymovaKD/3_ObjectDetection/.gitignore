@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+src/__pycache__/
+*.pyc
+*.pt
+data/
+results/
+.DS_Store
+EOF
