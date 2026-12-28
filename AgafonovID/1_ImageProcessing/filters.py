@@ -279,14 +279,33 @@ class NeonFilter(ImageFilter):
         kernel_x = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=np.float32)
         kernel_y = np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], dtype=np.float32)
 
-        #grad
-        mag_b = np.sqrt(convolve2d(b, kernel_x) ** 2 + convolve2d(b, kernel_y) ** 2)
-        mag_g = np.sqrt(convolve2d(g, kernel_x) ** 2 + convolve2d(g, kernel_y) ** 2)
-        mag_r = np.sqrt(convolve2d(r, kernel_x) ** 2 + convolve2d(r, kernel_y) ** 2)
-        magnitude = np.maximum(np.maximum(mag_b, mag_g), mag_r)
+        # градиенты Собеля по каждому каналу
+        gx_b = convolve2d(b, kernel_x)
+        gy_b = convolve2d(b, kernel_y)
+        gx_g = convolve2d(g, kernel_x)
+        gy_g = convolve2d(g, kernel_y)
+        gx_r = convolve2d(r, kernel_x)
+        gy_r = convolve2d(r, kernel_y)
 
-        magnitude = magnitude / max(float(magnitude.max()), 1e-6)
-        edges = np.clip((magnitude - 0.08) / 0.92, 0.0, 1.0) **0.55
+        # магнитуда: корень из суммы квадратов градиентов
+        magnitude = np.sqrt(
+            gx_b ** 2 + gy_b ** 2 +
+            gx_g ** 2 + gy_g ** 2 +
+            gx_r ** 2 + gy_r ** 2
+        )
+        magnitude = magnitude / max(float(np.percentile(magnitude, 99)), 1e-6)
+
+        # clip: слабые перепады отсекаем, яркие границы плавно ограничиваем 1
+        edges = np.clip((magnitude - 0.12) / 0.23, 0.0, 1.0)
+
+        # дилатация 3x3: утолщаем границы на 1 пиксель
+        padded = np.pad(edges, 1, mode="edge")
+        h, w = edges.shape
+        thick = edges.copy()
+        for dy in range(3):
+            for dx in range(3):
+                thick = np.maximum(thick, padded[dy:dy + h, dx:dx + w])
+        edges = thick
 
         halo = np.zeros_like(edges)
         layers = (
@@ -303,7 +322,6 @@ class NeonFilter(ImageFilter):
         core_color = np.array([1.0, 0.55, 1.0], dtype=np.float32)
         halo_color = np.array([1.0, 0.10, 0.90], dtype=np.float32)
 
-        base = base * 0.35
         halo_light = halo[:, :, None] * self.glow * halo_color
         core_light = edges[:, :, None] * core_color
         result = base + halo_light+core_light
