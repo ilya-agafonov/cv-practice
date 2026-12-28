@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+models/*.onnx
+models/*.part
+Dataset/
+outputs/*.mp4
+outputs/*.avi
+outputs/frames/

@@ -1,0 +1,38 @@
+08:11:28 [INFO] Загружена модель C:\Users\Reptilia\Desktop\cv-practice\LopatinAA\2_ImageClassification\models\resnet101_rf_k1000.pkl (экстрактор resnet101, K = 1000, классификатор rf)
+08:11:29 [INFO] Тестовая выборка: 2354 изображений
+08:11:29 [INFO] Дескрипторы загружены из кэша: cache\resnet101_test_ExtDataset_NNSUDataset.joblib
+08:11:43 [INFO] Точность по классам:
+08:11:43 [INFO]   00_Other                                   0.906  (32 изобр.)
+08:11:43 [INFO]   01_NizhnyNovgorodKremlin                   0.793  (270 изобр.)
+08:11:43 [INFO]   02_ChkalovStaircase                        0.785  (163 изобр.)
+08:11:43 [INFO]   03_RukavishnikovEstate                     0.843  (140 изобр.)
+08:11:43 [INFO]   04_ArkhangelskCathedral                    0.828  (99 изобр.)
+08:11:43 [INFO]   05_PecherskyAscensionMonastery             0.884  (112 изобр.)
+08:11:43 [INFO]   06_ChurchOfTheNativity                     0.816  (179 изобр.)
+08:11:43 [INFO]   07_StateBank                               0.913  (161 изобр.)
+08:11:43 [INFO]   08_PalaceOfLabor                           0.951  (102 изобр.)
+08:11:43 [INFO]   09_NizhnyNovgorodCathedralMosque           0.909  (44 изобр.)
+08:11:43 [INFO]   10_AlexanderNevskyCathedral                0.825  (143 изобр.)
+08:11:43 [INFO]   11_SpasskyOldFairCathedral                 0.754  (57 изобр.)
+08:11:43 [INFO]   12_NizhnyNovgorodFair                      0.772  (193 изобр.)
+08:11:43 [INFO]   13_StPetersburgHermitage                   0.865  (52 изобр.)
+08:11:43 [INFO]   14_MoscowKremlin                           0.895  (57 изобр.)
+08:11:43 [INFO]   15_NNStateAcademicDramaTheaterGorky        0.544  (103 изобр.)
+08:11:43 [INFO]   16_ChurchOfTheNativityWithTheRoyalChapel   0.568  (88 изобр.)
+08:11:43 [INFO]   17_MoscowStBasilsCathedral                 0.978  (46 изобр.)
+08:11:43 [INFO]   18_MoscowCathedralOfChristTheSavior        0.980  (50 изобр.)
+08:11:43 [INFO]   19_StPeterStIsaacsCathedral                0.978  (45 изобр.)
+08:11:43 [INFO]   20_StPeterRussianMuseum                    1.000  (22 изобр.)
+08:11:43 [INFO]   21_StPeterKazanCathedral                   0.800  (45 изобр.)
+08:11:43 [INFO]   22_SirotkinHouse                           0.737  (19 изобр.)
+08:11:43 [INFO]   23_Nizhpolograf                            0.588  (17 изобр.)
+08:11:43 [INFO]   24_MoscowPashkovHouse                      0.913  (23 изобр.)
+08:11:43 [INFO]   25_MoscowMSUHighRise                       1.000  (28 изобр.)
+08:11:43 [INFO]   26_StPeterSmolnyCathedral                  0.786  (14 изобр.)
+08:11:43 [INFO]   27_StPeterSingerHouse                      0.926  (27 изобр.)
+08:11:43 [INFO]   28_StPeterSaviorOnSpilledBlood             0.870  (23 изобр.)
+08:11:43 [INFO] Точность top-1: 0.8224
+08:11:43 [INFO] Точность top-5: 0.9613
+08:11:43 [INFO] Результаты классификации сохранены: C:\Users\Reptilia\Desktop\cv-practice\LopatinAA\2_ImageClassification\results\test_predictions_resnet101_rf_k1000.csv
+Accuracy top-1: 0.8224
+Accuracy top-5: 0.9613
