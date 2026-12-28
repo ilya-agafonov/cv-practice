@@ -191,6 +191,14 @@ def _process_video_or_validation(args: argparse.Namespace, model) -> None:
     pending = []
     processed = 0
 
+    # Дописывает накопленную пачку кадров в writer
+    def flush_pending() -> None:
+        nonlocal pending
+        if writer is not None and pending:
+            batch = pending
+            pending = []
+            writer.write_batch(batch)
+
     try:
         stream = video_inference_pipeline(reader, model, args.batch_size)
 
@@ -203,14 +211,11 @@ def _process_video_or_validation(args: argparse.Namespace, model) -> None:
                 if writer is not None:
                     pending.append((frame_id, draw_rectangles(frame, detections)))
                     if len(pending) >= args.batch_size:
-                        writer.write_batch(pending)
-                        pending.clear()
+                        flush_pending()
                 if processed % 250 == 0:
                     logging.info("Обработано кадров: %d", processed)
                 yield frame_id, detections
-            if writer is not None and pending:
-                writer.write_batch(pending)
-                pending.clear()
+            flush_pending()
 
         if truth is not None:
             stats = evaluate_dataset(results(), truth, args.iou)
@@ -236,6 +241,9 @@ def _process_video_or_validation(args: argparse.Namespace, model) -> None:
 
         if writer is not None:
             logging.info("Результаты сохранены: %s", args.output)
+    except KeyboardInterrupt:
+        flush_pending()
+        raise
     finally:
         reader.release()
         if writer is not None:

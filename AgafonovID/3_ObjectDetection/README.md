@@ -2,7 +2,7 @@
 
 Цель работы - детектировать автомобили (класс `CAR`) на изображениях, видео и последовательностях
 кадров с помощью обученных ONNX-моделей и модуля `cv2.dnn`, а также вычислять метрики качества
-TPR и FDR по разметке. Используются три модели: **YOLOv5s**, **YOLOX-Tiny** и **YOLO11s**
+TPR и FDR по разметке. Используются три модели: **YOLOv5s**, **YOLOX-Tiny** и **YOLO11s**.
 
 ## Результаты валидации
 
@@ -15,10 +15,48 @@ TPR и FDR по разметке. Используются три модели: 
 | YOLOX-Tiny | 18 799 | 4 092 | 525 | 0.9728 (97,28 %) | **0.1788 (17,88 %)** |
 | YOLO11s | **18 882** | 5 610 | 442 | **0.9771 (97,71 %)** | 0.2291 (22,91 %) |
 
-- Лучшая полнота у **YOLO11s** - 97,71 % (442 пропущенных автомобиля из 19 324).
-- Лучший баланс у **YOLOX-Tiny**: полнота 97,28 % при минимальном FDR 17,88 %.
-- Пороги не подбирались под максимальный TPR: для всех моделей зафиксированы единые значения,
-FDR приведена для честной оценки качества
+
+## Запуск
+
+Одно изображение:
+
+```bash
+python main.py image --input "car_detection_dataset\imgs_MOV03478\000000.jpg" --model yolov5s --output "outputs\000000_detected.jpg"
+```
+
+Папка кадров - видео:
+
+```bash
+python main.py video --input "car_detection_dataset\imgs_MOV03478" --model yolov5s --output "outputs\traffic.avi"
+```
+
+Видео - папка с размеченными кадрами:
+
+```bash
+python main.py video --input "outputs\traffic.avi" --model yolov5s --output "outputs\video_frames"
+```
+
+Валидация (первые 100 кадров; без `--max-frames` обрабатывается вся последовательность):
+
+```bash
+python main.py validate --input "car_detection_dataset\imgs_MOV03478" --annotations "car_detection_dataset\mov03478_bboxes.txt" --model yolov5s --max-frames 100
+```
+
+Основные опции: `--model {yolov5s,yolox_tiny,yolo11s}` (по умолчанию `yolo11s`), `--weights`,
+`--classes`, `--confidence` (0.25), `--nms` (0.45), `--output`, `--batch-size` (8), `--start` (0),
+`--max-frames`, `--iou` (0.5, только для `validate`). `--batch-size` задаёт размер пачки при чтении
+и записи кадров; инференс всегда идёт последовательно по одному кадру.
+
+Результаты выводятся в консоль и, если указан `--output`, сохраняются:
+
+- в режиме `image` путь с расширением изображения сохраняет файл, иначе создаётся директория
+  и результат кладётся туда под исходным именем;
+- в режимах `video` и `validate` путь с расширением видео (`.mp4`, `.avi`, `.mov`, `.mkv`)
+  даёт видеофайл, иначе создаётся директория с кадрами `%06d.jpg`.
+
+Долгую обработку можно прервать `Ctrl+C`. Обработанные кадры записываются на диск пачками по
+`--batch-size` по мере работы; при прерывании накопленная пачка дописывается, видеофайл
+закрывается, и в `--output` остаётся всё, что успело обработаться (код возврата 130).
 
 ## Набор данных
 
@@ -29,7 +67,10 @@ FDR приведена для честной оценки качества
 
 Всего 20 292 рамки: 19 324 `CAR` и 968 `BUS`. Обрабатывается только `CAR`, класс `BUS` полностью
 игнорируется. На 3408 кадрах есть `CAR`, на 48 кадрах его нет - эти кадры остаются в валидации,
-любая детекция на них считается FP
+любая детекция на них считается FP.
+
+Модели предобучены на COCO и не обязаны различать `CAR` и `BUS` идеально: если модель ошибочно
+отнесла автобус к классу `CAR`, такая рамка считается ложным срабатыванием (FP) и входит в FDR.
 
 ## Окружение и модели
 
@@ -96,51 +137,6 @@ objectness и 80 классов; оценка `car = objectness × p(car)`.
 загружается и работает через `cv2.dnn.readNetFromONNX` в OpenCV 5.1.0.95 без несовместимых
 операций. Выход `[1, 84, 8400]` транспонируется к `[8400, 84]`: `cx, cy, w, h` и 80 оценок
 классов без отдельного objectness.
-
-## Запуск
-
-Команды:
-
-```bash
-python main.py image --input <изображение> [опции]
-python main.py video --input <видео или директория> [опции]
-python main.py validate --input <видео или директория> --annotations <разметка> [опции]
-```
-
-Основные опции: `--model {yolov5s,yolox_tiny,yolo11s}` (по умолчанию `yolo11s`), `--weights`,
-`--classes`, `--confidence` (0.25), `--nms` (0.45), `--output`, `--batch-size` (8), `--start` (0),
-`--max-frames`, `--iou` (0.5, для `validate`). `--batch-size` задаёт размер пачки при чтении и
-записи кадров; инференс всегда идёт последовательно по одному кадру.
-
-Тестовый режим на изображении (печатает рамки `CAR`, уверенность и координаты, сохраняет
-размеченное изображение):
-
-```bash
-python main.py image --input car_detection_dataset/imgs_MOV03478/000000.jpg \
-  --model yolox_tiny --output outputs/yolox_tiny_000000.jpg
-```
-
-Тестовый режим на последовательности кадров или видео:
-
-```bash
-python main.py video --input car_detection_dataset/imgs_MOV03478 \
-  --model yolov5s --output outputs/yolov5s_frames --batch-size 8
-
-python main.py video --input path/to/video.mp4 \
-  --model yolo11s --output outputs/video_detected.mp4 --max-frames 100
-```
-
-Валидация (например первые 100 кадров):
-
-```bash
-python main.py validate \
-  --input car_detection_dataset/imgs_MOV03478 \
-  --annotations car_detection_dataset/mov03478_bboxes.txt \
-  --model yolox_tiny --max-frames 100
-```
-
-Если указать `--output` в режиме `video`/`validate`, результаты сохраняются: путь с расширением
-видео (`.mp4`, `.avi`, `.mov`, `.mkv`) даёт видеофайл, иначе - директорию с кадрами `%06d.jpg`.
 
 ## Реализованные классы и функции
 
